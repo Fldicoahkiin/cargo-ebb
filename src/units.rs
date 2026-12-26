@@ -165,8 +165,12 @@ fn size_on_disk(meta: &fs::Metadata) -> u64 {
     meta.len()
 }
 
-/// Directories in `dir`, symlinks left out.
+/// Directories in `dir`. Nothing behind a symlink counts, whether `dir` is one or holds one:
+/// what it points to may be outside the target directory.
 pub fn subdirs(dir: &Path) -> io::Result<Vec<DirEntry>> {
+    if optional(fs::symlink_metadata(dir))?.is_none_or(|meta| !meta.is_dir()) {
+        return Ok(Vec::new());
+    }
     Ok(entries(dir)?
         .into_iter()
         .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))

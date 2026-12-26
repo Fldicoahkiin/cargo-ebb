@@ -41,7 +41,7 @@ A configuration is the combination of profile, features, target triple, `RUSTFLA
 - It takes the same locks Cargo takes, so it never deletes from a profile that is being compiled.
 - Cargo releases those locks before `cargo test` and `cargo run` start your program. If a script runs both, let it hold a lock file (`flock`) and pass the same file as `--lock`.
 - A unit whose records it cannot read stays.
-- It only works in a directory that has Cargo's `CACHEDIR.TAG`.
+- It only works in a directory that has Cargo's `CACHEDIR.TAG`, and does not follow symlinks inside it.
 - Files are deleted for good, not moved to the trash. Cargo builds again what it needs.
 
 <a id="run-it-every-hour-on-macos"></a>

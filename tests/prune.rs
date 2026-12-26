@@ -210,3 +210,24 @@ fn a_directory_cargo_did_not_make_is_refused() {
     assert!(!output.status.success());
     assert!(workspace.0.path().join("leaf/src/lib.rs").exists());
 }
+
+#[cfg(unix)]
+#[test]
+fn nothing_behind_a_symlink_is_deleted() {
+    let workspace = Workspace::new();
+    workspace.build_versions(1..=3);
+    let elsewhere = workspace.0.path().join("elsewhere");
+    for name in ["build", "incremental"] {
+        let linked = workspace.debug().join(name);
+        fs::create_dir_all(&elsewhere).unwrap();
+        fs::rename(&linked, elsewhere.join(name)).unwrap();
+        std::os::unix::fs::symlink(elsewhere.join(name), &linked).unwrap();
+    }
+
+    workspace.ebb(&["--keep", "1", "--apply"]);
+
+    assert_eq!(
+        (workspace.units("leaf"), workspace.incremental("leaf")),
+        (3, 3)
+    );
+}

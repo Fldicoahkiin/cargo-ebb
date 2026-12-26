@@ -20,6 +20,8 @@ pub fn run(target_dir: &Path, options: &Options) -> Result<()> {
     if !target_dir.join("CACHEDIR.TAG").is_file() {
         bail!("not a Cargo target directory: it has no CACHEDIR.TAG");
     }
+    // The target directory itself may be a symlink the user made.
+    let target_dir = &target_dir.canonicalize()?;
     let profiles = profiles(target_dir)?;
     if profiles.is_empty() {
         bail!(

@@ -41,7 +41,7 @@ cargo ebb --apply ~/a/target ~/b/target
 - 删除前会拿 Cargo 编译时用的同一组锁，正在编译的 profile 不会被删。
 - `cargo test` 和 `cargo run` 在启动程序之前就放开了这些锁。如果有脚本在跑它们，可以让脚本持有一个锁文件（`flock`），再把同一个文件传给 `--lock`。
 - 读不懂记录的编译结果会保留。
-- 只处理带有 Cargo 的 `CACHEDIR.TAG` 的目录。
+- 只处理带有 Cargo 的 `CACHEDIR.TAG` 的目录，不会进入里面的软链接。
 - 文件直接删除，不进废纸篓。需要时 Cargo 会重新编译。
 
 ## 在 macOS 上每小时运行
