@@ -4,12 +4,12 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.89"
 description = "Keep Cargo target directories from filling the disk: drop superseded build units, clear the longest unused builds when space runs low, cap concurrent rustc"
-license = "MIT OR Apache-2.0"
+license = "MIT"
 readme = "README.md"
 repository = "https://github.com/Fldicoahkiin/cargo-ebb"
 keywords = ["cargo", "target", "clean", "disk", "cache"]
 categories = ["development-tools::cargo-plugins"]
-include = ["/src/**", "/README.md", "/LICENSE-APACHE", "/LICENSE-MIT"]
+include = ["/src/**", "/README.md", "/LICENSE"]
 
 [dependencies]
 anyhow = "1"

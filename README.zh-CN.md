@@ -80,4 +80,4 @@ macOS 上的配置文件见[英文说明](README.md#run-it-on-a-schedule)。Linu
 
 ## 许可证
 
-MIT 或 Apache-2.0，任选其一。
+[MIT](LICENSE)

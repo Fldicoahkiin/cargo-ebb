@@ -106,4 +106,4 @@ On Linux, run the same commands from cron or systemd timers.
 
 ## License
 
-MIT or Apache-2.0, at your option.
+[MIT](LICENSE)
