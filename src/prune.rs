@@ -55,6 +55,13 @@ pub fn run(target_dir: &Path, options: &Options) -> Result<u64> {
     {
         let _outer = outer_lock(options)?;
         for profile in &profiles {
+            // Looked at without the locks first, so that a profile with nothing to remove never
+            // holds up a build.
+            let plan = Plan::new(profile, options.keep)?;
+            if plan.units.is_empty() && plan.incremental.is_empty() {
+                report(target_dir, profile, &plan, options);
+                continue;
+            }
             let Some(_locks) = lock_unused(profile, options.wait)? else {
                 continue;
             };
@@ -83,7 +90,7 @@ pub struct Discard {
 impl Discard {
     /// `None` when another cargo ebb is working in `target_dir`.
     pub fn open(target_dir: &Path) -> Result<Option<Discard>> {
-        let lock = open_lock(&target_dir.join(".cargo-ebb-lock"))?;
+        let lock = open_target_lock(&target_dir.join(".cargo-ebb-lock"))?;
         if !acquire(&lock, false)? {
             return Ok(None);
         }
@@ -199,7 +206,7 @@ fn lock_profile(profile: &Path, wait: bool) -> Result<Option<Vec<File>>> {
     let mut locks = Vec::new();
     // The order Cargo takes them in.
     for name in [".cargo-build-lock", ".cargo-lock"] {
-        let file = open_lock(&profile.join(name))?;
+        let file = open_target_lock(&profile.join(name))?;
         if !acquire(&file, wait)? {
             return Ok(None);
         }
@@ -208,14 +215,30 @@ fn lock_profile(profile: &Path, wait: bool) -> Result<Option<Vec<File>>> {
     Ok(Some(locks))
 }
 
-fn open_lock(path: &Path) -> Result<File> {
-    File::options()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
+/// A lock file inside a target directory. A symlink there may lead anywhere, so it is an error.
+fn open_target_lock(path: &Path) -> Result<File> {
+    #[cfg_attr(not(unix), expect(unused_mut))]
+    let mut options = lock_options();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(rustix::fs::OFlags::NOFOLLOW.bits().cast_signed());
+    }
+    options
         .open(path)
         .with_context(|| format!("opening {}", path.display()))
+}
+
+fn open_lock(path: &Path) -> Result<File> {
+    lock_options()
+        .open(path)
+        .with_context(|| format!("opening {}", path.display()))
+}
+
+fn lock_options() -> fs::OpenOptions {
+    let mut options = File::options();
+    options.read(true).write(true).create(true).truncate(false);
+    options
 }
 
 fn acquire(file: &File, wait: bool) -> Result<bool> {

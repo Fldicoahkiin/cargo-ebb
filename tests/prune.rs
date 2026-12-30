@@ -364,3 +364,21 @@ fn a_profile_a_program_runs_from_is_skipped() {
     assert!(printed.contains("a program is running"), "{printed}");
     assert_eq!(workspace.units("leaf"), 1);
 }
+
+#[cfg(unix)]
+#[test]
+fn a_symlink_in_place_of_a_lock_creates_nothing() {
+    let workspace = Workspace::new();
+    workspace.build_versions(1..=2);
+    let elsewhere = workspace.0.path().join("elsewhere");
+    std::os::unix::fs::symlink(
+        &elsewhere,
+        workspace.0.path().join("target/.cargo-ebb-lock"),
+    )
+    .unwrap();
+
+    let output = workspace.ebb(&["--keep", "1", "--apply"]);
+
+    assert!(!output.status.success());
+    assert!(!elsewhere.exists());
+}

@@ -178,7 +178,7 @@ pub fn subdirs(dir: &Path) -> io::Result<Vec<DirEntry>> {
 }
 
 /// Empty when `dir` does not exist: a build may remove it during a preview.
-fn entries(dir: &Path) -> io::Result<Vec<DirEntry>> {
+pub fn entries(dir: &Path) -> io::Result<Vec<DirEntry>> {
     match optional(fs::read_dir(dir))? {
         Some(entries) => entries.collect(),
         None => Ok(Vec::new()),

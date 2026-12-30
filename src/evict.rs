@@ -88,13 +88,14 @@ pub fn free_space(path: &Path) -> Result<u64> {
 }
 
 fn clear(profile: &Profile, options: &Options) -> Result<u64> {
+    let size = size(&profile.path)?;
     if !options.apply {
-        return size(&profile.path);
+        return Ok(size);
     }
     let Some(mut discard) = Discard::open(&profile.target_dir)? else {
         return Ok(0);
     };
-    let size = {
+    {
         let _outer = prune::outer_lock(options)?;
         let Some(_locks) = prune::lock_unused(&profile.path, options.wait)? else {
             return Ok(0);
@@ -103,12 +104,10 @@ fn clear(profile: &Profile, options: &Options) -> Result<u64> {
         if last_compiled(&profile.path)? != Some(profile.compiled) {
             return Ok(0);
         }
-        let size = size(&profile.path)?;
         for dir in intermediate(&profile.path)? {
             discard.take(&dir)?;
         }
-        size
-    };
+    }
     discard.delete()?;
     Ok(size)
 }
