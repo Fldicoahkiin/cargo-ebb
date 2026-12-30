@@ -2,7 +2,8 @@
 
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
+use std::time::{Duration, SystemTime};
 
 use tempfile::TempDir;
 
@@ -11,7 +12,16 @@ struct Workspace(TempDir);
 
 impl Workspace {
     fn new() -> Workspace {
-        let workspace = Workspace(tempfile::tempdir().unwrap());
+        Workspace::in_dir(&std::env::temp_dir())
+    }
+
+    fn in_dir(parent: &Path) -> Workspace {
+        let workspace = Workspace(
+            tempfile::Builder::new()
+                .prefix("ebb")
+                .tempdir_in(parent)
+                .unwrap(),
+        );
         workspace.write(
             "Cargo.toml",
             "[workspace]\nmembers = [\"leaf\", \"app\", \"tool\"]\nresolver = \"3\"\n",
@@ -85,6 +95,34 @@ impl Workspace {
         let output = self.ebb(args);
         assert!(output.status.success(), "{output:?}");
         String::from_utf8(output.stdout).unwrap()
+    }
+
+    fn path(&self) -> &str {
+        self.0.path().to_str().unwrap()
+    }
+
+    /// Makes everything built so far look two days old.
+    fn age(&self) {
+        let two_days_ago = SystemTime::now() - Duration::from_secs(48 * 3600);
+        for file in self.unit_files("fingerprint", "invoked.timestamp") {
+            File::options()
+                .write(true)
+                .open(file)
+                .unwrap()
+                .set_modified(two_days_ago)
+                .unwrap();
+        }
+    }
+
+    /// `build/<package>/<hash>/<dir>/<name>` for every unit that has one.
+    fn unit_files(&self, dir: &str, name: &str) -> Vec<PathBuf> {
+        let units = fs::read_dir(self.debug().join("build"))
+            .unwrap()
+            .flat_map(|package| fs::read_dir(package.unwrap().path()).unwrap());
+        units
+            .map(|unit| unit.unwrap().path().join(dir).join(name))
+            .filter(|file| file.exists())
+            .collect()
     }
 
     fn debug(&self) -> PathBuf {
@@ -230,4 +268,99 @@ fn nothing_behind_a_symlink_is_deleted() {
         (workspace.units("leaf"), workspace.incremental("leaf")),
         (3, 3)
     );
+}
+
+/// More than any disk has free, so that space always counts as low.
+const ALL: &str = "1000000000";
+
+#[test]
+fn search_finds_target_directories_and_leaves_out_skipped_ones() {
+    let root = tempfile::tempdir().unwrap();
+    let (found, skipped) = (
+        Workspace::in_dir(root.path()),
+        Workspace::in_dir(root.path()),
+    );
+    found.build_versions(1..=2);
+    skipped.build_versions(1..=2);
+
+    found.prune(&[
+        "--search",
+        root.path().to_str().unwrap(),
+        "--skip",
+        skipped.path(),
+        "--keep",
+        "1",
+        "--apply",
+    ]);
+
+    assert_eq!((found.units("leaf"), skipped.units("leaf")), (1, 2));
+}
+
+#[test]
+fn nothing_goes_while_enough_space_is_free() {
+    let workspace = Workspace::new();
+    workspace.build_versions(1..=2);
+    workspace.age();
+
+    workspace.prune(&["--min-free", "0", "--keep", "1", "--apply"]);
+
+    assert_eq!(workspace.units("leaf"), 2);
+}
+
+#[test]
+fn low_space_clears_an_unused_profile_but_not_its_finished_programs() {
+    let workspace = Workspace::new();
+    workspace.build_versions(1..=1);
+    workspace.age();
+
+    workspace.prune(&["--min-free", ALL, "--apply"]);
+
+    assert!(!workspace.debug().join("build").exists());
+    assert!(
+        workspace
+            .debug()
+            .join(format!("app{}", std::env::consts::EXE_SUFFIX))
+            .exists()
+    );
+    let ran = workspace.cargo(&["run", "-p", "app"]);
+    assert!(ran.contains("1.0.0"), "{ran}");
+}
+
+#[test]
+fn low_space_leaves_a_profile_compiled_within_the_hour() {
+    let workspace = Workspace::new();
+    workspace.build_versions(1..=1);
+
+    workspace.prune(&["--min-free", ALL, "--apply"]);
+
+    assert_eq!(workspace.units("leaf"), 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_profile_a_program_runs_from_is_skipped() {
+    let workspace = Workspace::new();
+    workspace.write(
+        "app/tests/waits.rs",
+        "#[test] fn waits() { std::io::stdin().read_line(&mut String::new()).unwrap(); }\n",
+    );
+    let built = workspace.cargo(&["test", "-p", "app", "--test", "waits", "--no-run"]);
+    let program = built
+        .split(['(', ')'])
+        .find(|part| part.contains("/waits-"))
+        .unwrap();
+    workspace.age();
+    let mut running = Command::new(workspace.0.path().canonicalize().unwrap().join(program))
+        .arg("--nocapture")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+
+    let printed = workspace.prune(&["--min-free", ALL, "--apply"]);
+    drop(running.stdin.take());
+    running.wait().unwrap();
+
+    assert!(printed.contains("a program is running"), "{printed}");
+    assert_eq!(workspace.units("leaf"), 1);
 }
