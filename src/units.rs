@@ -21,7 +21,6 @@ pub struct Unit {
     pub hashes: Vec<u64>,
     /// Fingerprint hashes of the units this one was built against.
     pub deps: Vec<u64>,
-    pub size: u64,
 }
 
 /// The parts of Cargo's fingerprint file that tell units apart.
@@ -116,7 +115,6 @@ fn read(path: &Path) -> Result<Option<Unit>> {
         finished,
         hashes,
         deps,
-        size: size(path)?,
     }))
 }
 

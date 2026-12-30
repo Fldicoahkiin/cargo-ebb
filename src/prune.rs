@@ -275,7 +275,7 @@ fn report(target_dir: &Path, profile: &Path, plan: &Plan, options: &Options) {
         }
     }
     println!(
-        "{}: {} {} units and {} incremental caches, {}; keeping {} units, {}",
+        "{}: {} {} units and {} incremental caches, {}; keeping {} units",
         profile.display(),
         if options.apply {
             "removed"
@@ -286,7 +286,6 @@ fn report(target_dir: &Path, profile: &Path, plan: &Plan, options: &Options) {
         plan.incremental.len(),
         gigabytes(plan.size()),
         plan.kept_units,
-        gigabytes(plan.kept_size),
     );
 }
 

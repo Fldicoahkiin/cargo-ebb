@@ -11,16 +11,17 @@ use crate::units::{self, Unit};
 
 /// What to remove from one profile directory.
 pub struct Plan {
-    pub units: Vec<Unit>,
-    pub incremental: Vec<Incremental>,
+    pub units: Vec<Removal>,
+    pub incremental: Vec<Removal>,
     pub kept_units: usize,
-    pub kept_size: u64,
 }
 
-/// One crate's incremental compilation cache.
-pub struct Incremental {
+/// A directory that goes.
+pub struct Removal {
     pub path: PathBuf,
     pub size: u64,
+    /// Fingerprint file names, for a build unit.
+    pub targets: Vec<String>,
 }
 
 impl Plan {
@@ -36,8 +37,7 @@ impl Plan {
         Ok(Plan {
             incremental: stale_incremental(profile, &kept, &superseded)?,
             kept_units: kept.len(),
-            kept_size: kept.iter().map(|unit| unit.size).sum(),
-            units: superseded,
+            units: superseded.into_iter().map(removal).collect::<Result<_>>()?,
         })
     }
 
@@ -45,6 +45,14 @@ impl Plan {
         self.units.iter().map(|unit| unit.size).sum::<u64>()
             + self.incremental.iter().map(|cache| cache.size).sum::<u64>()
     }
+}
+
+fn removal(unit: Unit) -> Result<Removal> {
+    Ok(Removal {
+        size: units::size(&unit.path)?,
+        path: unit.path,
+        targets: unit.targets,
+    })
 }
 
 /// The newest `keep` units of every configuration, and all units those were built against.
@@ -79,11 +87,7 @@ fn live(units: &[Unit], keep: usize) -> HashSet<usize> {
 /// Incremental caches last written before any kept unit of their crate started compiling.
 ///
 /// A cache is named `<crate>-<hash>`, and that hash appears nowhere in the units.
-fn stale_incremental(
-    profile: &Path,
-    kept: &[Unit],
-    superseded: &[Unit],
-) -> Result<Vec<Incremental>> {
+fn stale_incremental(profile: &Path, kept: &[Unit], superseded: &[Unit]) -> Result<Vec<Removal>> {
     let mut stale = Vec::new();
     for cache in units::subdirs(&profile.join("incremental"))? {
         let file_name = cache.file_name();
@@ -110,9 +114,10 @@ fn stale_incremental(
             None => superseded.iter().any(|unit| builds_crate(&unit)),
         };
         if is_stale {
-            stale.push(Incremental {
+            stale.push(Removal {
                 size: units::size(&cache.path())?,
                 path: cache.path(),
+                targets: Vec::new(),
             });
         }
     }
