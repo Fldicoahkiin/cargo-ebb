@@ -96,8 +96,8 @@ On macOS, save this as `~/Library/LaunchAgents/cargo-ebb.plist` with your own pa
 	</array>
 	<key>StartInterval</key>
 	<integer>3600</integer>
-	<key>ProcessType</key>
-	<string>Background</string>
+	<key>Nice</key>
+	<integer>10</integer>
 </dict>
 </plist>
 ```
